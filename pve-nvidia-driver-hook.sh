@@ -25,7 +25,8 @@
 #   NVIDIA_RUN_DIRS="<dirs>"    directories searched for NVIDIA-Linux-x86_64-*.run
 #                               (default: /root /opt /usr/local/src /srv /var/lib/vz/dump)
 #   NVIDIA_HOST_ARGS="<args>"   installer arguments on the host
-#                               (default: --silent --no-x-check --no-nouveau-check)
+#                               (default: --silent --no-x-check --no-nouveau-check
+#                                --allow-installation-with-running-driver)
 #   NVIDIA_CT_ARGS="<args>"     installer arguments in a container
 #                               (default: --silent --no-kernel-modules --no-x-check --no-nouveau-check)
 #   NVIDIA_FORCE_GPU_CHECK=1    ignore the "no NVIDIA hardware detected on this host" check
@@ -56,7 +57,7 @@ BOOT_DIR="${BOOT_DIR:-/boot}"
 PCI_DEVICES_DIR="${PCI_DEVICES_DIR:-/sys/bus/pci/devices}"
 CT_TMP_DIR="${CT_TMP_DIR:-/tmp}"
 DEFAULT_RUN_DIRS=(/root /opt /usr/local/src /srv /var/lib/vz/dump)
-DEFAULT_HOST_ARGS=(--silent --no-x-check --no-nouveau-check)
+DEFAULT_HOST_ARGS=(--silent --no-x-check --no-nouveau-check --allow-installation-with-running-driver)
 DEFAULT_CT_ARGS=(--silent --no-kernel-modules --no-x-check --no-nouveau-check)
 STARTED_CT=""
 
