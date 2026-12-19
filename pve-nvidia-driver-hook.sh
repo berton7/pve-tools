@@ -18,7 +18,7 @@
 #   pve-nvidia-driver-hook.sh host [--force]
 #   pve-nvidia-driver-hook.sh container <ctid> [--force]
 #
-# pve-update-all.sh runs this hook after the host upgrade and again while container 107 is updated.
+# pve-update-all.sh runs this hook after the host upgrade and again while container 101 is updated.
 #
 # Environment overrides:
 #   NVIDIA_RUN_FILE=<path>      use this runfile instead of searching the directories
@@ -249,9 +249,66 @@ report_loaded_state() {
   fi
 }
 
+install_for_kernel() {
+  local runfile="$1" version="$2" kernel="$3" running="$4" force="$5"
+  local installed_version
+  local -a args
+  local live_install=false
+
+  installed_version="$(kernel_module_version "$kernel" || true)"
+  if [[ $force != true && $installed_version == "$version" ]]; then
+    log "NVIDIA $version is already installed for kernel $kernel, nothing to do"
+    return 0
+  fi
+
+  if [[ -n $installed_version ]]; then
+    log "kernel $kernel has NVIDIA $installed_version installed, reinstalling $version"
+  else
+    log "kernel $kernel has no NVIDIA module installed, installing $version"
+  fi
+
+  if ! ensure_kernel_build_dir "$kernel"; then
+    die "kernel headers for $kernel are missing, install proxmox-headers-$kernel and re-run"
+  fi
+
+  if [[ -n ${NVIDIA_HOST_ARGS:-} ]]; then
+    # shellcheck disable=SC2206
+    args=(${NVIDIA_HOST_ARGS})
+  else
+    args=("${DEFAULT_HOST_ARGS[@]}")
+  fi
+  if [[ $kernel == "$running" ]]; then
+    live_install=true
+  else
+    args+=(--kernel-modules-only "--kernel-name=$kernel")
+  fi
+
+  if [[ ${NVIDIA_UNLOAD_MODULES:-1} == 1 ]]; then
+    unload_nvidia_modules
+  fi
+
+  log "running $(basename "$runfile") ${args[*]}"
+  if ! ( cd "$(dirname "$runfile")" && sh "$runfile" "${args[@]}" ); then
+    die "the NVIDIA installer failed for kernel $kernel (see /var/log/nvidia-installer.log)"
+  fi
+  log "NVIDIA $version installed for kernel $kernel"
+
+  if [[ ${NVIDIA_UPDATE_INITRAMFS:-1} == 1 ]] && have update-initramfs; then
+    if update-initramfs -u -k "$kernel" >/dev/null 2>&1; then
+      log "initramfs updated for kernel $kernel"
+    else
+      warn "update-initramfs failed for kernel $kernel"
+    fi
+  fi
+
+  if [[ $live_install != true ]]; then
+    log "reboot into kernel $kernel to load the new NVIDIA modules"
+  fi
+}
+
 install_on_host() {
   local force="$1"
-  local runfile version running target newest installed_version
+  local runfile version running target newest
 
   if [[ ${NVIDIA_FORCE_GPU_CHECK:-0} != 1 ]] && ! host_has_nvidia_gpu; then
     log "no NVIDIA hardware detected on this host, nothing to do"
@@ -270,65 +327,16 @@ install_on_host() {
   target="$running"
   if newest="$(newest_installed_kernel)"; then
     if [[ $newest != "$running" ]]; then
-      log "kernel $newest is installed but not running yet, building the driver for it"
+      log "kernel $newest is installed but not running yet, will ensure its driver is installed"
       target="$newest"
     fi
   fi
 
-  installed_version="$(kernel_module_version "$target" || true)"
-  if [[ $force != true && $installed_version == "$version" ]]; then
-    log "NVIDIA $version is already installed for kernel $target, nothing to do"
-    return 0
+  install_for_kernel "$runfile" "$version" "$running" "$running" "$force"
+  if [[ $target != "$running" ]]; then
+    install_for_kernel "$runfile" "$version" "$target" "$running" "$force"
   fi
-
-  if [[ -n $installed_version ]]; then
-    log "kernel $target has NVIDIA $installed_version installed, reinstalling $version"
-  else
-    log "kernel $target has no NVIDIA module installed, installing $version"
-  fi
-
-  if ! ensure_kernel_build_dir "$target"; then
-    die "kernel headers for $target are missing, install proxmox-headers-$target and re-run"
-  fi
-
-  local -a args
-  if [[ -n ${NVIDIA_HOST_ARGS:-} ]]; then
-    # shellcheck disable=SC2206
-    args=(${NVIDIA_HOST_ARGS})
-  else
-    args=("${DEFAULT_HOST_ARGS[@]}")
-  fi
-  local live_install=false
-  if [[ $target == "$running" ]]; then
-    live_install=true
-  else
-    # the target kernel is not running yet, so install for it explicitly
-    args+=("--kernel-name=$target")
-  fi
-
-  if [[ $live_install == true && ${NVIDIA_UNLOAD_MODULES:-1} == 1 ]]; then
-    unload_nvidia_modules
-  fi
-
-  log "running $(basename "$runfile") ${args[*]}"
-  if ! ( cd "$(dirname "$runfile")" && sh "$runfile" "${args[@]}" ); then
-    die "the NVIDIA installer failed for kernel $target (see /var/log/nvidia-installer.log)"
-  fi
-  log "NVIDIA $version installed for kernel $target"
-
-  if [[ ${NVIDIA_UPDATE_INITRAMFS:-1} == 1 ]] && have update-initramfs; then
-    if update-initramfs -u -k "$target" >/dev/null 2>&1; then
-      log "initramfs updated for kernel $target"
-    else
-      warn "update-initramfs failed for kernel $target"
-    fi
-  fi
-
-  if [[ $live_install == true ]]; then
-    report_loaded_state "$version"
-  else
-    log "reboot into kernel $target to load the new NVIDIA modules"
-  fi
+  report_loaded_state "$version"
   return 0
 }
 

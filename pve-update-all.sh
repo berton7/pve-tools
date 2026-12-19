@@ -2,13 +2,13 @@
 # update all containers - supports both Debian and Arch based systems
 #
 # After the host upgrade the local NVIDIA driver runfile is reinstalled, because a Proxmox kernel
-# upgrade replaces the kernel the driver modules were built for. Container 107 gets the userspace
+# upgrade replaces the kernel the driver modules were built for. Container 101 gets the userspace
 # part of the same driver reinstalled (--no-kernel-modules), containers share the host kernel.
 
 set -euo pipefail
 
 # defined containers that need the NVIDIA userspace driver reinstalled after an update
-nvidia_containers="107"
+nvidia_containers="101"
 
 # handle the NVIDIA driver refresh (see pve-nvidia-driver-hook.sh)
 nvidia_hook="$(dirname "$(readlink -f "$0")")/pve-nvidia-driver-hook.sh"
