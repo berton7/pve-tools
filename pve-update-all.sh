@@ -2,13 +2,11 @@
 # update all containers - supports both Debian and Arch based systems
 #
 # After the host upgrade the local NVIDIA driver runfile is reinstalled, because a Proxmox kernel
-# upgrade replaces the kernel the driver modules were built for. Container 101 gets the userspace
-# part of the same driver reinstalled (--no-kernel-modules), containers share the host kernel.
+# upgrade replaces the kernel the driver modules were built for. GPU-passthrough containers get
+# the userspace part of the same driver reinstalled (--no-kernel-modules); containers share the
+# host kernel.
 
 set -euo pipefail
-
-# defined containers that need the NVIDIA userspace driver reinstalled after an update
-nvidia_containers="101"
 
 # handle the NVIDIA driver refresh (see pve-nvidia-driver-hook.sh)
 nvidia_hook="$(dirname "$(readlink -f "$0")")/pve-nvidia-driver-hook.sh"
@@ -20,12 +18,12 @@ if [[ ${DRY_RUN:-0} != 0 ]]; then
   dry_run=true
 fi
 
-# list of container ids we need to iterate through 
-# exclude nixos container and templates
-containers=$(pct list | tail -n +2 | grep -v "110" | grep -v "template" | cut -f1 -d' ')
+# list container ids, excluding templates from all operations and NixOS CT 110 from package updates
+all_containers=$(pct list | tail -n +2 | grep -v "template" | cut -f1 -d' ')
+containers=$(printf '%s\n' "$all_containers" | grep -v '^110$' || true)
 
 function nvidia_container_wanted() {
-  [[ ";$nvidia_containers;" == *";$1;"* ]]
+  pct config "$1" | grep -Eq '/dev/nvidia([[:alnum:]_.-]*|/)'
 }
 
 # reinstall the NVIDIA driver: kernel modules on the host, userspace only in containers
@@ -99,11 +97,6 @@ function update_container() {
     echo "  Warning: No supported package manager found in container $container"
   fi
 
-  # containers share the host kernel, so only the userspace driver is reinstalled here
-  if nvidia_container_wanted "$container"; then
-    refresh_nvidia_driver container "$container"
-  fi
-
   if [ $stopped = true ]; then
     echo "stopping $container..."
     pct shutdown $container
@@ -123,6 +116,15 @@ refresh_nvidia_driver host
 for container in $containers
 do
   update_container $container
+done
+
+# Refresh NVIDIA userspace in every container with configured GPU passthrough, including
+# containers excluded from package updates.
+for container in $all_containers
+do
+  if nvidia_container_wanted "$container"; then
+    refresh_nvidia_driver container "$container"
+  fi
 done
 
 echo "All updates completed!"

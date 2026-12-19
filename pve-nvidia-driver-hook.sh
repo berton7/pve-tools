@@ -18,7 +18,8 @@
 #   pve-nvidia-driver-hook.sh host [--force]
 #   pve-nvidia-driver-hook.sh container <ctid> [--force]
 #
-# pve-update-all.sh runs this hook after the host upgrade and again while container 101 is updated.
+# pve-update-all.sh runs this hook after the host upgrade and again for containers with NVIDIA
+# devices configured for passthrough.
 #
 # Environment overrides:
 #   NVIDIA_RUN_FILE=<path>      use this runfile instead of searching the directories
